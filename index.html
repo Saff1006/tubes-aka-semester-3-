@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Benchmark Naive String Matching — Iteratif vs Rekursif (Go)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div id="toast" class="toast hidden"></div>
+
+  <main class="container">
+    <!-- Header Ringkas & Bersih -->
+    <header class="page-header">
+      <div>
+        <div class="eyebrow">Tugas Besar Analisis Kompleksitas Algoritma • Topik 142 (Bioinformatika)</div>
+        <h1>Naive String Matching: Iteratif vs Rekursif</h1>
+        <p class="subtitle">
+          Perbandingan efisiensi algoritma pencocokan string untuk pencarian pola asam amino pada sekuens protein manusia (<code>human.txt</code>).
+        </p>
+      </div>
+      <div class="header-badges">
+        <span class="status-pill" id="serverStatusBadge">Memeriksa dataset...</span>
+        <span class="complexity-pill">Worst: O(n·m)</span>
+        <span class="complexity-pill">Best: Ω(n)</span>
+      </div>
+    </header>
+
+    <!-- Tab Navigasi -->
+    <nav class="tabs" aria-label="Navigasi">
+      <button type="button" id="tabBenchmark" class="tab-btn active">Pengaturan &amp; Grafik Benchmark</button>
+      <button type="button" id="tabDataset" class="tab-btn">Pencarian Pola di human.txt</button>
+      <button type="button" id="tabCode" class="tab-btn">Kode Iteratif vs Rekursif</button>
+    </nav>
+
+    <!-- ===================================================== -->
+    <!-- TAB 1: PENGATURAN BENCHMARK & GRAFIK PERBANDINGAN     -->
+    <!-- ===================================================== -->
+    <section id="panelBenchmark" class="stack">
+      <!-- Kartu Pengaturan Benchmark (Gaya Bersih seperti Contoh) -->
+      <div class="card">
+        <h2 class="section-title">Pengaturan Benchmark</h2>
+
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="modeSelect">Metode Algoritma</label>
+            <select id="modeSelect" class="control">
+              <option value="both" selected>Bandingkan Iteratif vs Rekursif</option>
+              <option value="iterative">Iteratif Saja</option>
+              <option value="recursive">Rekursif Saja</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="sizesInput">Ukuran Input (pisahkan dengan koma)</label>
+            <input id="sizesInput" type="text" class="control mono" value="10, 50, 100, 500, 1000, 2000, 5000" placeholder="Contoh: 10, 50, 100, 500, 1000" />
+          </div>
+
+          <div class="field">
+            <label for="scenarioSelect">Skenario Dataset</label>
+            <select id="scenarioSelect" class="control">
+              <option value="average" selected>Sekuens Protein human.txt (Kasus Umum)</option>
+              <option value="worst">Worst Case — O(n·m) (Hampir Cocok di Tiap Posisi)</option>
+              <option value="best">Best Case — Ω(n) (Gagal di Karakter Pertama)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="patternInput">Pola Asam Amino (m)</label>
+            <input id="patternInput" type="text" class="control mono uppercase" value="MPQL" maxlength="50" placeholder="Contoh: MPQL, MNE, AAAAAAAAAM" />
+          </div>
+        </div>
+
+        <div class="preset-row">
+          <span class="preset-label">Preset ukuran cepat:</span>
+          <button type="button" class="chip" data-sizes="10, 50, 100">10, 50, 100</button>
+          <button type="button" class="chip" data-sizes="10, 50, 100, 500, 1000, 5000">10 – 5.000</button>
+          <button type="button" class="chip" data-sizes="100, 500, 1000, 2500, 5000, 10000">100 – 10.000</button>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" id="btnRunCompare" class="btn-primary">Jalankan Perbandingan</button>
+          <button type="button" id="btnExportCsv" class="btn-outline">Ekspor CSV</button>
+        </div>
+      </div>
+
+      <!-- Ringkasan KPI -->
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Waktu Iteratif (n Terbesar)</div>
+          <div id="kpiIter" class="kpi-val blue">—</div>
+          <div id="kpiIterSub" class="kpi-sub">Belum dijalankan</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Waktu Rekursif (n Terbesar)</div>
+          <div id="kpiRec" class="kpi-val orange">—</div>
+          <div id="kpiRecSub" class="kpi-sub">Belum dijalankan</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Jumlah Perbandingan Karakter</div>
+          <div id="kpiComps" class="kpi-val dark">—</div>
+          <div class="kpi-sub">Operasi dasar T[i+j] == P[j]</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Rasio Rekursif / Iteratif</div>
+          <div id="kpiRatio" class="kpi-val green">—</div>
+          <div id="kpiMatchesSub" class="kpi-sub">Kecocokan pola: —</div>
+        </div>
+      </div>
+
+      <!-- Grafik Perbandingan -->
+      <div class="charts-grid">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title">Grafik Perbandingan Running Time (ms)</h3>
+              <p class="muted">Perbandingan langsung waktu eksekusi Iteratif vs Rekursif pada server Go</p>
+            </div>
+            <div class="scale-switch">
+              <button type="button" id="btnLinear" class="scale-btn active">Linear</button>
+              <button type="button" id="btnLog" class="scale-btn">Log</button>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="runtimeChart"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title">Grafik Jumlah Perbandingan Karakter</h3>
+              <p class="muted">Pertumbuhan operasi dasar terhadap ukuran input n</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="opsChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabel Hasil Perbandingan -->
+      <div class="card no-pad">
+        <div class="table-header">
+          <h3 class="card-title">Tabel Hasil Benchmark</h3>
+          <span class="muted">Diukur menggunakan <code>time.Since()</code> di Go dengan rata-rata pengulangan adaptif</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Ukuran (n)</th>
+                <th>Pola (m)</th>
+                <th>Skenario</th>
+                <th class="num">Kecocokan</th>
+                <th class="num">Perbandingan</th>
+                <th class="num">Iteratif (ms)</th>
+                <th class="num">Rekursif (ms)</th>
+                <th class="num">Rasio (Rek/Iter)</th>
+              </tr>
+            </thead>
+            <tbody id="benchmarkTableBody">
+              <tr>
+                <td colspan="8" class="empty">Klik <strong>Jalankan Perbandingan</strong> untuk melihat grafik dan tabel.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== -->
+    <!-- TAB 2: PENCARIAN POLA ASAM AMINO PADA human.txt       -->
+    <!-- ===================================================== -->
+    <section id="panelDataset" class="stack hidden">
+      <div class="card upload-card">
+        <div>
+          <h2 class="section-title" style="margin-bottom:4px;">Dataset DNA Manusia (<code>human.txt</code>)</h2>
+          <p id="datasetInfoText" class="muted">Memeriksa status file <code>human.txt</code> di server...</p>
+        </div>
+        <div class="upload-actions">
+          <label for="fileUpload" class="btn-outline">Pilih human.txt</label>
+          <input id="fileUpload" type="file" accept=".txt,.tsv,.csv" class="sr-only" />
+          <button type="button" id="btnUpload" class="btn-primary">Unggah &amp; Muat</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="section-title">Cari Pola Asam Amino pada Seluruh Sekuens</h2>
+        <div class="form-grid-3">
+          <div class="field">
+            <label for="dsPattern">Pola Asam Amino (IUPAC 1-Huruf)</label>
+            <input id="dsPattern" type="text" class="control mono uppercase" value="MPQL" placeholder="MPQL, MNE, LLL, VGL" />
+          </div>
+          <div class="field">
+            <label for="dsClass">Filter Kelas Famili Gen</label>
+            <select id="dsClass" class="control">
+              <option value="all">Semua Kelas (0–6)</option>
+              <option value="0">0 — G Protein-Coupled Receptors</option>
+              <option value="1">1 — Tyrosine Kinase</option>
+              <option value="2">2 — Tyrosine Phosphatase</option>
+              <option value="3">3 — Synthetase</option>
+              <option value="4">4 — Synthase</option>
+              <option value="5">5 — Ion Channel</option>
+              <option value="6">6 — Transcription Factor</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="dsFrame">Reading Frame</label>
+            <select id="dsFrame" class="control">
+              <option value="1">Frame 1 (+0)</option>
+              <option value="2">Frame 2 (+1)</option>
+              <option value="3">Frame 3 (+2)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" id="btnSearchDs" class="btn-primary">Cari di human.txt</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Sekuens Cocok</div>
+          <div id="dsMatched" class="kpi-val blue">—</div>
+          <div id="dsScanned" class="kpi-sub">Dari sekuens dipindai</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Total Kemunculan</div>
+          <div id="dsTotalOcc" class="kpi-val green">—</div>
+          <div id="dsComps" class="kpi-sub">Perbandingan karakter: —</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Waktu Iteratif (Go)</div>
+          <div id="dsIterMs" class="kpi-val dark">—</div>
+          <div class="kpi-sub">Scan seluruh kandidat</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Waktu Rekursif (Go)</div>
+          <div id="dsRecMs" class="kpi-val orange">—</div>
+          <div id="dsRatio" class="kpi-sub">Rasio: —</div>
+        </div>
+      </div>
+
+      <div class="card no-pad">
+        <div class="table-header">
+          <h3 class="card-title">Hasil Sekuens Protein yang Mengandung Pola</h3>
+          <span class="muted">Menampilkan hingga 50 sekuens pertama yang cocok</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Kelas Gen</th>
+                <th class="num">Panjang AA</th>
+                <th class="num">Cocok</th>
+                <th>Indeks Posisi</th>
+                <th>Sekuens Protein (Sorotan Pola)</th>
+              </tr>
+            </thead>
+            <tbody id="dsTableBody">
+              <tr>
+                <td colspan="6" class="empty">Klik <strong>Cari di human.txt</strong> untuk melihat hasil pencarian pola asam amino.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== -->
+    <!-- TAB 3: KODE ITERATIF VS REKURSIF                      -->
+    <!-- ===================================================== -->
+    <section id="panelCode" class="stack hidden">
+      <div class="charts-grid">
+        <div class="card">
+          <h3 class="card-title">Versi Iteratif (<code>main.go</code>)</h3>
+          <p class="muted" style="margin-bottom:12px;">Dua perulangan bersarang, ruang tambahan O(1).</p>
+          <pre class="code-box"><code>func NaiveSearchIterative(text, pattern string) ([]int, int) {
+    n, m := len(text), len(pattern)
+    comparisons := 0
+    var matches []int
+
+    for i := 0; i &lt;= n-m; i++ {
+        j := 0
+        for j &lt; m {
+            comparisons++
+            if text[i+j] != pattern[j] {
+                break
+            }
+            j++
+        }
+        if j == m {
+            matches = append(matches, i)
+        }
+    }
+    return matches, comparisons
+}</code></pre>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title">Versi Rekursif (<code>main.go</code>)</h3>
+          <p class="muted" style="margin-bottom:12px;">Menggeser indeks <code>i</code> dan karakter <code>j</code> lewat call stack rekursi O(n + m).</p>
+          <pre class="code-box"><code>func matchAtRecursive(text, pattern string, i, j int, comp *int) bool {
+    if j == len(pattern) {
+        return true
+    }
+    *comp++
+    if text[i+j] != pattern[j] {
+        return false
+    }
+    return matchAtRecursive(text, pattern, i, j+1, comp)
+}
+
+func searchRecursive(text, pattern string, i int, res *[]int, comp *int) {
+    if i &gt; len(text)-len(pattern) {
+        return
+    }
+    if matchAtRecursive(text, pattern, i, 0, comp) {
+        *res = append(*res, i)
+    }
+    searchRecursive(text, pattern, i+1, res, comp)
+}</code></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let lastRows = [];
+    let scaleType = "linear";
+    let runtimeChart = null;
+    let opsChart = null;
+
+    function toast(msg) {
+      const el = $("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.add("hidden"), 3000);
+    }
+
+    function escapeHtml(s) {
+      return (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function highlight(seq, pat) {
+      const p = (pat || "").toUpperCase().trim();
+      if (!p) return escapeHtml(seq);
+      const re = new RegExp(p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g");
+      return escapeHtml(seq).replace(re, (m) => `<mark class="hl">${m}</mark>`);
+    }
+
+    function fmtMs(v) {
+      if (v === undefined || v === null || Number.isNaN(v)) return "—";
+      if (v < 0.01) return `${v.toFixed(5)} ms`;
+      if (v < 1) return `${v.toFixed(4)} ms`;
+      return `${v.toFixed(3)} ms`;
+    }
+
+    // Tab switching
+    const tabMap = [
+      ["tabBenchmark", "panelBenchmark"],
+      ["tabDataset", "panelDataset"],
+      ["tabCode", "panelCode"],
+    ];
+    tabMap.forEach(([btn, panel]) => {
+      $(btn).addEventListener("click", () => {
+        tabMap.forEach(([b, p]) => {
+          $(b).classList.toggle("active", b === btn);
+          $(p).classList.toggle("hidden", p !== panel);
+        });
+      });
+    });
+
+    // Status server
+    async function fetchStatus() {
+      try {
+        const res = await fetch("/api/status");
+        const data = await res.json();
+        if (data.loaded) {
+          $("serverStatusBadge").textContent = `Dataset aktif • ${data.totalRecords.toLocaleString("id-ID")} sekuens`;
+          $("datasetInfoText").innerHTML = `File <strong>${escapeHtml(data.fileName)}</strong> sudah dimuat (${data.totalRecords.toLocaleString("id-ID")} sekuens DNA).`;
+        } else {
+          $("serverStatusBadge").textContent = "Server Go aktif • Belum ada human.txt";
+          $("datasetInfoText").innerHTML = `File <code>human.txt</code> belum dimuat. Klik <strong>Pilih human.txt</strong> lalu unggah di sini.`;
+        }
+      } catch {
+        $("serverStatusBadge").textContent = "Server tidak terhubung";
+      }
+    }
+
+    // Preset sizes
+    document.querySelectorAll(".chip").forEach((c) => {
+      c.addEventListener("click", () => {
+        $("sizesInput").value = c.dataset.sizes;
+      });
+    });
+
+    $("scenarioSelect").addEventListener("change", (e) => {
+      if (e.target.value === "worst") $("patternInput").value = "AAAAAAAAAM";
+      else if (e.target.value === "average" || e.target.value === "best") $("patternInput").value = "MPQL";
+    });
+
+    function parseSizes() {
+      return $("sizesInput")
+        .value.split(",")
+        .map((x) => parseInt(x.trim(), 10))
+        .filter((n) => !Number.isNaN(n) && n >= 1 && n <= 30000);
+    }
+
+    function renderCharts(rows) {
+      const labels = rows.map((r) => r.n);
+      const ctx1 = $("runtimeChart").getContext("2d");
+      const ctx2 = $("opsChart").getContext("2d");
+      if (runtimeChart) runtimeChart.destroy();
+      if (opsChart) opsChart.destroy();
+
+      const datasets = [];
+      if (rows.some((r) => r.hasIter)) {
+        datasets.push({
+          label: "Iteratif (ms)",
+          data: rows.map((r) => r.iterMs),
+          borderColor: "#2563eb",
+          backgroundColor: "rgba(37, 99, 235, 0.14)",
+          borderWidth: 2.5,
+          tension: 0.25,
+          fill: true,
+        });
+      }
+      if (rows.some((r) => r.hasRec)) {
+        datasets.push({
+          label: "Rekursif (ms)",
+          data: rows.map((r) => r.recMs),
+          borderColor: "#ea580c",
+          backgroundColor: "rgba(234, 88, 12, 0.14)",
+          borderWidth: 2.5,
+          tension: 0.25,
+          fill: true,
+        });
+      }
+
+      runtimeChart = new Chart(ctx1, {
+        type: "line",
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { type: scaleType, beginAtZero: scaleType === "linear" } },
+        },
+      });
+
+      opsChart = new Chart(ctx2, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: "Perbandingan Karakter",
+              data: rows.map((r) => r.comparisons),
+              backgroundColor: "rgba(37, 99, 235, 0.78)",
+              borderRadius: 6,
+            },
+          ],
+        },
+        options: { responsive: true, maintainAspectRatio: false },
+      });
+    }
+
+    async function runBenchmark() {
+      const sizes = parseSizes();
+      if (sizes.length === 0) {
+        toast("Masukkan minimal satu ukuran input (1 – 30000).");
+        return;
+      }
+      const btn = $("btnRunCompare");
+      btn.disabled = true;
+      btn.textContent = "Menjalankan...";
+      try {
+        const res = await fetch("/api/benchmark", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mode: $("modeSelect").value,
+            scenario: $("scenarioSelect").value,
+            sizes,
+            pattern: $("patternInput").value.trim().toUpperCase(),
+          }),
+        });
+        const data = await res.json();
+        lastRows = data.results || [];
+        if (lastRows.length > 0) {
+          const last = lastRows[lastRows.length - 1];
+          $("kpiIter").textContent = last.hasIter ? fmtMs(last.iterMs) : "—";
+          $("kpiRec").textContent = last.hasRec ? fmtMs(last.recMs) : "—";
+          $("kpiIterSub").textContent = `Pada n = ${last.n.toLocaleString("id-ID")}`;
+          $("kpiRecSub").textContent = `Pada n = ${last.n.toLocaleString("id-ID")}`;
+          $("kpiComps").textContent = last.comparisons.toLocaleString("id-ID");
+          $("kpiRatio").textContent = last.ratio > 0 ? `${last.ratio.toFixed(2)}x` : "—";
+          $("kpiMatchesSub").textContent = `Kecocokan pola: ${last.matches.toLocaleString("id-ID")}`;
+
+          $("benchmarkTableBody").innerHTML = lastRows
+            .map(
+              (r) => `
+              <tr>
+                <td class="mono">${r.n.toLocaleString("id-ID")}</td>
+                <td class="mono">${escapeHtml(r.pattern)} (${r.m})</td>
+                <td><span class="tag">${escapeHtml(r.scenario)}</span></td>
+                <td class="num mono">${r.matches.toLocaleString("id-ID")}</td>
+                <td class="num mono">${r.comparisons.toLocaleString("id-ID")}</td>
+                <td class="num mono blue-txt">${r.hasIter ? fmtMs(r.iterMs) : "—"}</td>
+                <td class="num mono orange-txt">${r.hasRec ? fmtMs(r.recMs) : "—"}</td>
+                <td class="num mono">${r.ratio > 0 ? r.ratio.toFixed(2) + "x" : "—"}</td>
+              </tr>`
+            )
+            .join("");
+
+          renderCharts(lastRows);
+          toast(`Perbandingan selesai untuk ${lastRows.length} ukuran input.`);
+        }
+      } catch {
+        toast("Gagal menjalankan benchmark.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Jalankan Perbandingan";
+      }
+    }
+
+    $("btnRunCompare").addEventListener("click", runBenchmark);
+
+    $("btnLinear").addEventListener("click", () => {
+      scaleType = "linear";
+      $("btnLinear").classList.add("active");
+      $("btnLog").classList.remove("active");
+      if (lastRows.length > 0) renderCharts(lastRows);
+    });
+
+    $("btnLog").addEventListener("click", () => {
+      scaleType = "logarithmic";
+      $("btnLog").classList.add("active");
+      $("btnLinear").classList.remove("active");
+      if (lastRows.length > 0) renderCharts(lastRows);
+    });
+
+    $("btnExportCsv").addEventListener("click", () => {
+      if (lastRows.length === 0) return toast("Jalankan perbandingan terlebih dahulu.");
+      const csv =
+        "n,m,pattern,scenario,matches,comparisons,iter_ms,rec_ms,ratio\n" +
+        lastRows.map((r) => `${r.n},${r.m},${r.pattern},${r.scenario},${r.matches},${r.comparisons},${r.iterMs},${r.recMs},${r.ratio}`).join("\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+      a.download = "benchmark_naive_string_matching.csv";
+      a.click();
+    });
+
+    // Upload & Search human.txt
+    $("btnUpload").addEventListener("click", async () => {
+      const input = $("fileUpload");
+      if (!input.files || !input.files.length) return toast("Pilih file human.txt dulu.");
+      const fd = new FormData();
+      fd.append("file", input.files[0]);
+      try {
+        const res = await fetch("/api/upload", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+        toast(data.message);
+        fetchStatus();
+      } catch (e) {
+        toast(e.message || "Gagal upload file.");
+      }
+    });
+
+    $("btnSearchDs").addEventListener("click", async () => {
+      const pat = $("dsPattern").value.trim().toUpperCase();
+      if (!pat) return toast("Masukkan pola asam amino.");
+      const btn = $("btnSearchDs");
+      btn.disabled = true;
+      btn.textContent = "Mencari...";
+      try {
+        const res = await fetch("/api/dataset/search", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            pattern: pat,
+            classFilter: $("dsClass").value,
+            frame: parseInt($("dsFrame").value, 10) || 1,
+            limit: 50,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+
+        $("dsMatched").textContent = data.matchedSequences.toLocaleString("id-ID");
+        $("dsScanned").textContent = `Dari ${data.scannedSequences.toLocaleString("id-ID")} sekuens dipindai`;
+        $("dsTotalOcc").textContent = data.totalOccurrences.toLocaleString("id-ID");
+        $("dsComps").textContent = `Perbandingan: ${data.totalComparisons.toLocaleString("id-ID")}`;
+        $("dsIterMs").textContent = fmtMs(data.iterMs);
+        $("dsRecMs").textContent = fmtMs(data.recMs);
+        $("dsRatio").textContent = data.iterMs > 0 ? `Rasio: ${(data.recMs / data.iterMs).toFixed(2)}x` : "Rasio: —";
+
+        const body = $("dsTableBody");
+        if (!data.items || !data.items.length) {
+          body.innerHTML = `<tr><td colspan="6" class="empty">Pola <strong>${escapeHtml(pat)}</strong> tidak ditemukan.</td></tr>`;
+        } else {
+          body.innerHTML = data.items
+            .map(
+              (item) => `
+              <tr>
+                <td class="mono">#${item.id}</td>
+                <td><span class="tag">Kelas ${item.classId}</span> ${escapeHtml(item.className)}</td>
+                <td class="num mono">${item.proteinLength}</td>
+                <td class="num"><span class="match-pill">${item.matchCount}</span></td>
+                <td class="mono small">${item.matchPositions.join(", ")}</td>
+                <td class="mono seq-cell">${highlight(item.proteinPreview, pat)}${item.proteinLength > 260 ? "..." : ""}</td>
+              </tr>`
+            )
+            .join("");
+        }
+      } catch (e) {
+        toast(e.message || "Gagal mencari di human.txt.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Cari di human.txt";
+      }
+    });
+
+    fetchStatus();
+  </script>
+</body>
+</html>
